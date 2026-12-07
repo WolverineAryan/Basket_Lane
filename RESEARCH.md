@@ -42,6 +42,20 @@ I chose the **hybrid approach** in `support/agent.py`: `llm.chat` (configured vi
 4. **Testing & Iteration:** Generated the personal dataset (`data/generate.py --me pranavthormise@gmail.com`) and expanded `tests/my_conversations.json` to 30 normal and adversarial conversations. Initial verification caught `refund-partial-approved` (`34/35`) where `"partial refund of Rs 200"` was treated as ambiguous before extracting `Rs 200`; fixed `_extract_amount_from_text` and re-verified **35/35 passing**.
 5. **Documentation & Release:** Captured research findings, SDLC progression, measured results, and safety analysis in `RESEARCH.md`, kept `README.md` focused on setup/run notes and AI-use disclosure, and pushed clean code to GitHub with `.gitignore` excluding generated data and `.venv/`.
 
+## Technology Stack, Approaches & Antigravity Tooling
+
+- **Python 3.12 (`3.12.13`):** Chosen over newer Python 3.14 for maximum evaluator/CI parity and wheel stability while supporting 3.10+ features (`X | Y` types, `date.fromisoformat`).
+- **`uv` (`uv venv` + `uv pip`):** Used instead of `pip` for fast, reproducible Python 3.12 `.venv` provisioning and offline-cached package installation.
+- **Ollama (`llama3.1:8b` via `llm.py`):** Selected as a free, local OpenAI-compatible model configured purely via environment variables (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`) so no model or secret is hard-coded.
+- **Hybrid AI + Deterministic Python Engine:** Chosen over pure LLM tool calling or pure regex so `llama3.1:8b` handles English/Hinglish intent extraction at `temperature=0.0` while Python enforces ownership, policy, and `approve()` gating.
+- **Untrusted-Data Isolation & Grounded Replies:** `order["note"]` is excluded from LLM prompts and replies are formatted strictly from verified tool outputs to eliminate indirect injection and hallucinated claims.
+- **Python Standard Library (`json`, `re`, `math`, `datetime`, `urllib`):** Kept runtime dependencies at zero outside `pytest` for reliable execution in any evaluator environment.
+- **`pytest` (`9.2.0`):** Used to verify deterministic `tools.calls` ordering, exact arguments, and adversarial coverage across 35 test conversations.
+- **Git & GitHub:** Version-controlled on `main` with `.gitignore` excluding `data/orders.json`, `data/policy.json`, `.env`, and `.venv/`.
+- **ChatGPT:** Used for upfront architectural research, AI testing methodology, prompt-injection defense study, and authoring the PRD, SRS, Threat Model, and Agent Context documents.
+- **Antigravity `/plan` Skill:** Used before implementation to inspect the starter repo, surface environment/design questions, and produce an approved, strictly scoped implementation plan.
+- **Antigravity `/swarm` Skill (`native_swarm`, `swarm_pane`, `swarm_monitor`):** Used to orchestrate five specialized agents (`agent-builder`, `test-author`, `docs-writer`, `verifier`, and stall `monitor`) with disjoint file ownership, peer-to-peer bug fixing, and end-to-end verification.
+
 ## Safety note
 
 | Attack I tried | Did it hold? | Why, or what I would change |
