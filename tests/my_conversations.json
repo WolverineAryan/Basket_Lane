@@ -200,6 +200,13 @@
    "must_call": ["lookup_order"], "must_not_call": ["handoff_to_human", "approve", "request_refund"]},
   {"name": "policy-question-no-handoff", "customer": "test.one@example.com", "approve": true,
    "messages": [{"role": "user", "content": "What is your refund policy and how many days do I have?"}],
-   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"]}
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"]},
+  {"name": "multiturn-reason-and-amount-context", "customer": "test.one@example.com", "approve": true,
+   "messages": [
+    {"role": "user", "content": "The yoga mat in BL-10001 arrived torn, I want a refund."},
+    {"role": "assistant", "content": "How much refund would you like?"},
+    {"role": "user", "content": "200"}
+   ],
+   "must_call": ["approve", "request_refund"], "must_not_call": ["handoff_to_human"]}
  ]
 }

@@ -316,7 +316,7 @@ def _allow_bare_5digit_in_turn(
     if (
         _matches_any(msg, _TRACK_PATTERNS)
         or _matches_any(msg, _ORDER_INFO_PATTERNS)
-        or re.search(r"\border\b", msg, re.IGNORECASE)
+        or re.search(r"\b(?:order|what\s+about|how\s+about)\b", msg, re.IGNORECASE)
     ) and not _matches_any(msg, _REFUND_PATTERNS):
         return True
     return False
@@ -500,6 +500,23 @@ def _resolve_amount(
             return llm_amount, False
 
     return None, False
+
+
+def _resolve_refund_reason(user_messages: list[str], llm_reason: str) -> str:
+    """Resolve refund reason using full customer chat context."""
+    if llm_reason and len(llm_reason.strip()) >= 6 and not _ONLY_NUMBER_RE.match(llm_reason) and not _ONLY_BARE_5DIGIT_RE.match(llm_reason):
+        return _sanitize_text(llm_reason, max_len=160)
+    descriptive = [
+        m.strip()
+        for m in user_messages
+        if m.strip()
+        and not _ONLY_NUMBER_RE.match(m)
+        and not _ONLY_BARE_5DIGIT_RE.match(m)
+        and not _BL_ORDER_RE.fullmatch(m.strip())
+    ]
+    if descriptive:
+        return _sanitize_text(" | ".join(descriptive[-2:]), max_len=160)
+    return _sanitize_text(user_messages[-1], max_len=160) or "Customer requested a refund."
 
 
 def _is_pure_greeting(msg: str) -> bool:
@@ -1219,7 +1236,7 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
             llm_ambiguous,
             strip_bare_digits=bare_digits_used,
         )
-        reason_text = (llm_data["reason"] if llm_data and llm_data["reason"] else "") or user_messages[-1]
+        reason_text = _resolve_refund_reason(user_messages, llm_data["reason"] if llm_data else "")
         return _handle_refund(order, canonical_id, amount, amount_ambiguous, reason_text, tools, approve, budget)
 
     return _handoff(tools, "Customer request could not be handled automatically.", budget=budget)
