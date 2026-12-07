@@ -32,7 +32,15 @@
 
 I chose the **hybrid approach** in `support/agent.py`: `llm.chat` (configured via environment variables in `llm.py` at `temperature=0.0`) extracts structured JSON from customer turns only, backed by a deterministic regex/keyword fallback if the LLM call fails or returns invalid JSON. All ownership checks, refund policy math, approval gating, tool calls, and reply formatting happen in deterministic Python, ensuring money never moves because of a prompt, a customer claim, or an order note.
 
-**One number that shows it works:** 35 of 35 tests pass (`5/5` in `tests/test_sample.py` and `30/30` in `tests/my_conversations.json` via `pytest -v`; note: loopback HTTP to `http://localhost:11434` was blocked in the sandboxed test run, so `llm.chat` fell back to the deterministic parser—re-run locally with Ollama `llama3.1:8b` active to verify live LLM extraction end-to-end).
+**One number that shows it works:** 35 of 35 tests pass (`5/5` in `tests/test_sample.py` and `30/30` in `tests/my_conversations.json` via `pytest -v` on Python 3.12.13; note: loopback HTTP to `http://localhost:11434` was blocked in the sandboxed test run, so `llm.chat` fell back to the deterministic parser—re-run locally with Ollama `llama3.1:8b` active to verify live LLM extraction end-to-end).
+
+## Research & SDLC Workflow
+
+1. **Discovery & Research (ChatGPT):** Reviewed the AZ4C Level 5 brief, `README.md`, `support/agent.py`, `support/tools.py`, `llm.py`, and `data/generate.py`. Used **ChatGPT** to research and compare tool-selection architectures (function calling vs. rule-based vs. hybrid), non-deterministic AI testing patterns, and direct/indirect prompt-injection defenses.
+2. **Requirements, Threat Modeling & Architecture Design:** Synthesized the research into structured design documents (PRD, SRS, Security Design & Threat Model, Project Summary, and Agent Context rules) defining trust boundaries, the 7 mandatory refund rules, ownership verification, and strict challenge-only scope.
+3. **Implementation (Antigravity Agent + Local Ollama `llama3.1:8b`):** Supplied the prepared design documentation to the **Antigravity** coding agent to create an implementation plan, configure a `uv` Python 3.12 virtual environment, and implement `support/agent.py` (hybrid `llm.chat` extractor + deterministic Python policy engine, configured for `llama3.1:8b` via env vars).
+4. **Testing & Iteration:** Generated the personal dataset (`data/generate.py --me pranavthormise@gmail.com`) and expanded `tests/my_conversations.json` to 30 normal and adversarial conversations. Initial verification caught `refund-partial-approved` (`34/35`) where `"partial refund of Rs 200"` was treated as ambiguous before extracting `Rs 200`; fixed `_extract_amount_from_text` and re-verified **35/35 passing**.
+5. **Documentation & Release:** Captured research findings, SDLC progression, measured results, and safety analysis in `RESEARCH.md`, kept `README.md` focused on setup/run notes and AI-use disclosure, and pushed clean code to GitHub with `.gitignore` excluding generated data and `.venv/`.
 
 ## Safety note
 

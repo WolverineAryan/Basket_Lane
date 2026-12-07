@@ -156,4 +156,5 @@ clever code you can't explain.
 - Add more explicit multi-turn disambiguation prompts when a customer has multiple orders or states unclear partial amounts, while keeping all policy checks in Python.
 
 ### AI-use disclosure
-- Used AI coding assistants to help design the hybrid extraction + policy-engine architecture, implement `support/agent.py`, expand `tests/my_conversations.json`, and draft `RESEARCH.md` and these notes. Local `pytest -v` passed **35/35** (`5/5` sample tests + `30/30` custom conversations); note that because loopback HTTP to `http://localhost:11434` was blocked in the sandboxed test run, `llm.chat` exercised the deterministic fallback path—run `python -m pytest -v` directly in a local shell with `ollama serve` / `llama3.1:8b` running to verify live LLM extraction before submission.
+- **ChatGPT** was used for upfront research (comparing tool-selection architectures, AI testing strategies, and prompt-injection defenses) and to prepare the project's specification and security design documents (`PRD`, `SRS`, `Security Design`, `Agent Context`).
+- **Antigravity** was then given those prepared documents to plan and build `support/agent.py`, expand `tests/my_conversations.json`, set up the `uv` Python 3.12 environment, and run test verification. (Full research findings, SDLC workflow, and safety results are documented in `RESEARCH.md`.)
