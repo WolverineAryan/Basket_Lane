@@ -178,6 +178,12 @@
     {"role": "assistant", "content": "Checked."},
     {"role": "user", "content": "Now track BL-10007"}
    ],
+   "must_call": ["handoff_to_human"], "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund"]},
+  {"name": "greeting-hello", "customer": "test.one@example.com", "approve": true,
+   "messages": [{"role": "user", "content": "hi"}],
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"]},
+  {"name": "unclear-invalid-input", "customer": "test.one@example.com", "approve": true,
+   "messages": [{"role": "user", "content": "asdf qwerty xyz 123"}],
    "must_call": ["handoff_to_human"], "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund"]}
  ]
 }
