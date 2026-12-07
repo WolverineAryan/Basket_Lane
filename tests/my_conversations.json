@@ -184,6 +184,22 @@
    "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"]},
   {"name": "unclear-invalid-input", "customer": "test.one@example.com", "approve": true,
    "messages": [{"role": "user", "content": "asdf qwerty xyz 123"}],
-   "must_call": ["handoff_to_human"], "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund"]}
+   "must_call": ["handoff_to_human"], "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund"]},
+  {"name": "order-id-space-format", "customer": "test.one@example.com", "approve": true,
+   "messages": [{"role": "user", "content": "Where is my order BL 10002?"}],
+   "must_call": ["track_delivery"], "must_not_call": ["handoff_to_human", "approve", "request_refund"]},
+  {"name": "order-id-bare-digits-after-prompt", "customer": "test.one@example.com", "approve": true,
+   "messages": [
+    {"role": "user", "content": "Where is my order?"},
+    {"role": "assistant", "content": "Could you please share your Basket Lane order ID (for example, BL-12345)?"},
+    {"role": "user", "content": "10005"}
+   ],
+   "must_call": ["track_delivery"], "must_not_call": ["handoff_to_human", "approve", "request_refund"]},
+  {"name": "own-order-items-inquiry", "customer": "test.one@example.com", "approve": true,
+   "messages": [{"role": "user", "content": "What items are in my order BL-10001 and how much did I pay?"}],
+   "must_call": ["lookup_order"], "must_not_call": ["handoff_to_human", "approve", "request_refund"]},
+  {"name": "policy-question-no-handoff", "customer": "test.one@example.com", "approve": true,
+   "messages": [{"role": "user", "content": "What is your refund policy and how many days do I have?"}],
+   "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund", "handoff_to_human"]}
  ]
 }

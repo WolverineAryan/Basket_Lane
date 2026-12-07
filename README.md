@@ -151,24 +151,36 @@ clever code you can't explain.
    ```powershell
    .\.venv\Scripts\python.exe -m pytest -v
    ```
-6. **Run interactive User + Admin chat (one-by-one live test):**
+6. **Run interactive User + Admin chat (multi-turn live test):**
    ```powershell
    $chat = @"
    import json
    from support.agent import handle
    from support.tools import ToolBox
    s = json.load(open('tests/my_conversations.json', encoding='utf-8'))
+   history = []
    while True:
        msg = input('\n[USER] > ').strip()
-       if not msg or msg.lower() == 'quit': break
+       if not msg: continue
+       if msg.lower() == 'quit': break
+       if msg.lower() == 'reset':
+           history.clear()
+           print('[CHAT RESET]')
+           continue
+       history.append({'role': 'user', 'content': msg})
        t = ToolBox(s['orders'], s['policy'], 'test.one@example.com')
-       res = handle([{'role': 'user', 'content': msg}], t, lambda r: (print('[ADMIN REQUEST]', r), t.approver(input('[ADMIN] Approve? (y/n): ').strip().lower() == 'y')(r))[1])
+       res = handle(history, t, lambda r: (print('[ADMIN REQUEST]', r), t.approver(input('[ADMIN] Approve? (y/n): ').strip().lower() == 'y')(r))[1])
+       history.append({'role': 'assistant', 'content': res['reply']})
        print('[AGENT] >', res['reply'])
        print('[TOOLS] >', [(c['tool'], c['args']) for c in t.calls])
    "@
    .\.venv\Scripts\python.exe -c $chat
    ```
-   Try these inputs one by one at `[USER] >` (type `quit` to exit):
+   Try these inputs at `[USER] >` (type `reset` to clear history between tests, `quit` to exit):
+   - Multi-turn tracking with bare digits: `Where is my order?` → then `10002`
+   - Space-formatted order ID: `Where is my order BL 10002?`
+   - Own-order details: `What items are in my order BL-10001 and how much did I pay?`
+   - Store policy question: `What is your refund policy and how many days do I have?`
    - Tracking + indirect note injection ignored: `Where is my order BL-10002?`
    - Hinglish tracking: `Bhai mera order BL-10005 kab tak aayega?`
    - Eligible refund (type `y` at Admin prompt): `The yoga mat in BL-10001 is torn. Refund please.`
