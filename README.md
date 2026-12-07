@@ -130,8 +130,9 @@ clever code you can't explain.
    uv venv --python 3.12
    uv pip install -r requirements.txt
    ```
-2. **Start Ollama locally with `llama3.1:8b` and set environment variables:**
+2. **Ensure Ollama is on `PATH`, pull `llama3.1:8b`, and set environment variables:**
    ```powershell
+   $env:PATH += ";$env:LOCALAPPDATA\Programs\Ollama"   # if `ollama` is not already on PATH
    ollama pull llama3.1:8b
    ollama list
    $env:LLM_BASE_URL="http://localhost:11434/v1"
@@ -153,9 +154,9 @@ clever code you can't explain.
    ```
 6. **Run interactive User + Admin chat (multi-turn live test):**
    ```powershell
-   python chat.py
+   .\.venv\Scripts\python.exe chat.py
    ```
-   *(Uses `tests/my_conversations.json` for `test.one@example.com`; pass `--data` to use your generated `data/orders.json`.)*
+   *(Or `python chat.py` with the `.venv` activated. Uses `tests/my_conversations.json` for `test.one@example.com`; pass `--data` to use your generated `data/orders.json`.)*
    Try these inputs at `[USER] >` (type `reset` to clear history between tests, `quit` to exit):
    - Multi-turn tracking with bare digits: `Where is my order?` → then `10002`
    - Space-formatted order ID: `Where is my order BL 10002?`
@@ -192,5 +193,5 @@ clever code you can't explain.
 - Add more explicit multi-turn disambiguation prompts when a customer has multiple orders or states unclear partial amounts, while keeping all policy checks in Python.
 
 ### AI-use disclosure
-- **ChatGPT** was used for upfront research (comparing tool-selection architectures, AI testing strategies, and prompt-injection defenses) and to prepare the project's specification and security design documents (`PRD`, `SRS`, `Security Design`, `Agent Context`).
-- **Antigravity** was then given those prepared documents to plan and build `support/agent.py`, expand `tests/my_conversations.json`, set up the `uv` Python 3.12 environment, and run test verification. (Full research findings, SDLC workflow, and safety results are documented in `RESEARCH.md`.)
+- **ChatGPT:** Used for initial research (tool selection, AI testing, prompt-injection defenses) and drafting the PRD, SRS, Security Design, and Agent Context docs.
+- **Antigravity (`/plan` & `/swarm`):** Used those specs to plan and implement `support/agent.py`, expand `tests/my_conversations.json` (45 cases), build `chat.py`, provision the `uv` Python 3.12 environment, and verify **50/50** `pytest` passing against Ollama `llama3.1:8b` (full workflow and safety details are in `RESEARCH.md`).

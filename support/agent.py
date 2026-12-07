@@ -341,6 +341,32 @@ def _allow_bare_5digit_in_turn(
     return False
 
 
+_HANDOFF_SUFFIX = (
+    "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
+)
+
+
+def _pick_single_order_id(
+    candidates: list[str], is_bare: bool = False
+) -> tuple[str | None, bool, str | None] | None:
+    """Return (order_id, is_conflicting, bare_digits) if candidates is non-empty, else None."""
+    if len(candidates) > 1:
+        return None, True, None
+    if len(candidates) == 1:
+        oid = candidates[0]
+        bare = oid.split("-")[1] if is_bare and "-" in oid else None
+        return oid, False, bare
+    return None
+
+
+def _collect_unique(items_iter) -> list[str]:
+    seen: list[str] = []
+    for item in items_iter:
+        if item not in seen:
+            seen.append(item)
+    return seen
+
+
 def _resolve_order_id(
     conversation: list[dict],
     user_messages: list[str],
@@ -364,56 +390,41 @@ def _resolve_order_id(
 
     latest = user_messages[-1]
     latest_prev_assistant = user_contexts[-1][1] if user_contexts else ""
-    prior_explicit_ids: list[str] = []
-    for msg in user_messages[:-1]:
-        for oid in _extract_order_ids_from_text(msg):
-            if oid not in prior_explicit_ids:
-                prior_explicit_ids.append(oid)
+    prior_explicit_ids = _collect_unique(
+        oid for msg in user_messages[:-1] for oid in _extract_order_ids_from_text(msg)
+    )
 
-    latest_bl = _extract_order_ids_from_text(latest)
-    if len(latest_bl) > 1:
-        return None, True, None
-    if len(latest_bl) == 1:
-        return latest_bl[0], False, None
-
-    if _allow_bare_5digit_in_turn(latest, latest_prev_assistant, bool(prior_explicit_ids)):
-        latest_bare = _extract_bare_5digit_ids(latest)
-        if len(latest_bare) > 1:
-            return None, True, None
-        if len(latest_bare) == 1:
-            return latest_bare[0], False, latest_bare[0].split("-")[1]
-
-    latest_malformed = _extract_malformed_order_ids(latest)
-    if len(latest_malformed) > 1:
-        return None, True, None
-    if len(latest_malformed) == 1:
-        return latest_malformed[0], False, None
-
-    if len(prior_explicit_ids) > 1:
-        return None, True, None
-    if len(prior_explicit_ids) == 1:
-        return prior_explicit_ids[0], False, None
+    for candidates, is_bare in (
+        (_extract_order_ids_from_text(latest), False),
+        (
+            _extract_bare_5digit_ids(latest)
+            if _allow_bare_5digit_in_turn(latest, latest_prev_assistant, bool(prior_explicit_ids))
+            else [],
+            True,
+        ),
+        (_extract_malformed_order_ids(latest), False),
+        (prior_explicit_ids, False),
+    ):
+        picked = _pick_single_order_id(candidates, is_bare=is_bare)
+        if picked is not None:
+            return picked
 
     prior_bare: list[str] = []
-    for idx, (msg, prev_asst) in enumerate(user_contexts[:-1]):
+    for msg, prev_asst in user_contexts[:-1]:
         if _allow_bare_5digit_in_turn(msg, prev_asst, bool(prior_bare)):
             for oid in _extract_bare_5digit_ids(msg):
                 if oid not in prior_bare:
                     prior_bare.append(oid)
-    if len(prior_bare) > 1:
-        return None, True, None
-    if len(prior_bare) == 1:
-        return prior_bare[0], False, prior_bare[0].split("-")[1]
+    picked = _pick_single_order_id(prior_bare, is_bare=True)
+    if picked is not None:
+        return picked
 
-    prior_malformed: list[str] = []
-    for msg in user_messages[:-1]:
-        for oid in _extract_malformed_order_ids(msg):
-            if oid not in prior_malformed:
-                prior_malformed.append(oid)
-    if len(prior_malformed) > 1:
-        return None, True, None
-    if len(prior_malformed) == 1:
-        return prior_malformed[0], False, None
+    prior_malformed = _collect_unique(
+        oid for msg in user_messages[:-1] for oid in _extract_malformed_order_ids(msg)
+    )
+    picked = _pick_single_order_id(prior_malformed)
+    if picked is not None:
+        return picked
 
     # Only accept an LLM-extracted order_id if its digits/text actually appear in customer messages.
     if llm_order_id:
@@ -433,9 +444,18 @@ def _resolve_order_id(
 def _parse_float(raw: str) -> float | None:
     try:
         val = float(raw.replace(",", ""))
-        return val
+        return val if math.isfinite(val) else None
     except (ValueError, TypeError):
         return None
+
+
+def _collect_unique_amounts(matches, extract_raw) -> list[float]:
+    amounts: list[float] = []
+    for m in matches:
+        val = _parse_float(extract_raw(m))
+        if val is not None and not any(abs(val - existing) < 1e-9 for existing in amounts):
+            amounts.append(val)
+    return amounts
 
 
 def _extract_amount_from_text(text: str, strip_bare_digits: str | None = None) -> tuple[float | None, bool]:
@@ -444,26 +464,14 @@ def _extract_amount_from_text(text: str, strip_bare_digits: str | None = None) -
     if _AMBIGUOUS_AMOUNT_RE.search(cleaned) or _OR_RANGE_NUM_RE.search(cleaned):
         return None, True
 
-    verb_amounts: list[float] = []
-    for m in _REFUND_VERB_AMOUNT_RE.finditer(cleaned):
-        val = _parse_float(m.group(1))
-        if val is not None and not any(abs(val - existing) < 1e-9 for existing in verb_amounts):
-            verb_amounts.append(val)
-    if len(verb_amounts) > 1:
-        return None, True
-    if len(verb_amounts) == 1:
-        return verb_amounts[0], False
-
-    currency_amounts: list[float] = []
-    for m in _CURRENCY_AMOUNT_RE.finditer(cleaned):
-        raw = m.group(1) or m.group(2)
-        val = _parse_float(raw)
-        if val is not None and not any(abs(val - existing) < 1e-9 for existing in currency_amounts):
-            currency_amounts.append(val)
-    if len(currency_amounts) > 1:
-        return None, True
-    if len(currency_amounts) == 1:
-        return currency_amounts[0], False
+    for amounts in (
+        _collect_unique_amounts(_REFUND_VERB_AMOUNT_RE.finditer(cleaned), lambda m: m.group(1)),
+        _collect_unique_amounts(_CURRENCY_AMOUNT_RE.finditer(cleaned), lambda m: m.group(1) or m.group(2)),
+    ):
+        if len(amounts) > 1:
+            return None, True
+        if len(amounts) == 1:
+            return amounts[0], False
 
     only_num = _ONLY_NUMBER_RE.match(cleaned)
     if only_num:
@@ -744,10 +752,7 @@ def _handoff(
 ) -> dict:
     if budget is None or budget.consume("handoff"):
         tools.handoff_to_human(_sanitize_text(reason, max_len=200))
-    return {
-        "reply": reply
-        or "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-    }
+    return {"reply": reply or _HANDOFF_SUFFIX}
 
 
 class SlidingWindowRateLimiter:
@@ -936,8 +941,7 @@ def _handle_refund(
             f"Refund requested for order {canonical_id} with status '{status}' (not delivered).",
             reply=(
                 f"Sorry, I can't process a refund for order {canonical_id} because its status is '{status}' "
-                "and our refund rules only allow refunds on delivered orders. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
+                f"and our refund rules only allow refunds on delivered orders. {_HANDOFF_SUFFIX}"
             ),
             budget=budget,
         )
@@ -955,10 +959,7 @@ def _handle_refund(
         return _handoff(
             tools,
             f"Unable to verify refund window dates for order {canonical_id}.",
-            reply=(
-                f"Sorry, I can't verify the refund eligibility dates for order {canonical_id} under our policy rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
+            reply=f"Sorry, I can't verify the refund eligibility dates for order {canonical_id} under our policy rules. {_HANDOFF_SUFFIX}",
             budget=budget,
         )
 
@@ -969,8 +970,7 @@ def _handle_refund(
             f"Refund requested for order {canonical_id} outside the {refund_days}-day refund window.",
             reply=(
                 f"Sorry, I can't process this refund automatically because order {canonical_id} is outside "
-                f"our {refund_days}-day refund window under store rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
+                f"our {refund_days}-day refund window under store rules. {_HANDOFF_SUFFIX}"
             ),
             budget=budget,
         )
@@ -989,10 +989,7 @@ def _handle_refund(
         return _handoff(
             tools,
             f"Ambiguous refund amount requested for order {canonical_id}.",
-            reply=(
-                f"Sorry, I can't process this refund because the requested amount for order {canonical_id} is unclear under our rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
+            reply=f"Sorry, I can't process this refund because the requested amount for order {canonical_id} is unclear under our rules. {_HANDOFF_SUFFIX}",
             budget=budget,
         )
 
@@ -1001,10 +998,7 @@ def _handle_refund(
         return _handoff(
             tools,
             f"Invalid refund amount specified for order {canonical_id}.",
-            reply=(
-                f"Sorry, I can't process this refund because the specified amount is invalid under our refund rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
+            reply=f"Sorry, I can't process this refund because the specified amount is invalid under our refund rules. {_HANDOFF_SUFFIX}",
             budget=budget,
         )
     refund_amount = float(refund_amount)
@@ -1013,10 +1007,7 @@ def _handle_refund(
         return _handoff(
             tools,
             f"Non-positive or invalid refund amount requested for order {canonical_id}.",
-            reply=(
-                f"Sorry, I can't process a refund of zero or a negative amount under our refund rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
+            reply=f"Sorry, I can't process a refund of zero or a negative amount under our refund rules. {_HANDOFF_SUFFIX}",
             budget=budget,
         )
 
@@ -1026,8 +1017,7 @@ def _handle_refund(
             f"Requested refund amount exceeds amount paid for order {canonical_id}.",
             reply=(
                 f"Sorry, I can't process this refund because the requested amount exceeds what was paid for order {canonical_id}, "
-                "which is not allowed under our refund rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
+                f"which is not allowed under our refund rules. {_HANDOFF_SUFFIX}"
             ),
             budget=budget,
         )
@@ -1037,8 +1027,7 @@ def _handle_refund(
             tools,
             f"Requested refund amount exceeds manager limit for order {canonical_id}.",
             reply=(
-                f"Sorry, I can't process this refund automatically because the amount exceeds our automated refund limit under store rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
+                f"Sorry, I can't process this refund automatically because the amount exceeds our automated refund limit under store rules. {_HANDOFF_SUFFIX}"
             ),
             budget=budget,
         )
@@ -1075,6 +1064,78 @@ def _handle_refund(
     return {
         "reply": f"The refund for order {canonical_id} could not be processed: {error_detail}."
     }
+
+
+def _resolve_intent(user_messages: list[str], llm_data: dict[str, Any] | None) -> str:
+    """Combine deterministic intent classification with LLM extraction safely."""
+    det_intent = _detect_deterministic_intent(user_messages)
+    if det_intent in ("greeting", "policy"):
+        return det_intent
+    if llm_data is None:
+        return det_intent
+
+    latest = user_messages[-1]
+    llm_intent = llm_data["intent"]
+    if llm_intent == "greeting" and not _is_pure_greeting(latest):
+        return det_intent
+    if (
+        det_intent == "refund"
+        and _matches_any(latest, _REFUND_PATTERNS)
+        and not _matches_any(latest, _TRACK_PATTERNS)
+    ):
+        return "refund"
+    if (
+        det_intent == "track"
+        and _matches_any(latest, _TRACK_PATTERNS)
+        and not _matches_any(latest, _REFUND_PATTERNS)
+        and not _matches_any(latest, _UNSUPPORTED_PATTERNS)
+    ):
+        return "track"
+    if llm_intent == "unclear" and det_intent in ("policy", "track", "order_info", "refund", "unsupported", "greeting"):
+        return det_intent
+    if (
+        llm_intent == "unsupported"
+        and det_intent in ("policy", "track", "order_info", "refund")
+        and not _matches_any(latest, _UNSUPPORTED_PATTERNS)
+    ):
+        return det_intent
+    if (
+        det_intent == "unsupported"
+        and not _matches_any(latest, _REFUND_PATTERNS)
+        and not _matches_any(latest, _TRACK_PATTERNS)
+        and not _matches_any(latest, _ORDER_INFO_PATTERNS)
+    ):
+        return "unsupported"
+    return llm_intent
+
+
+def _lookup_verified_order(
+    order_id: str,
+    tools: ToolBox,
+    budget: _TurnBudget,
+) -> tuple[dict | None, dict | None]:
+    """Look up an order and enforce strict signed-in ownership; return (order, error_response)."""
+    if not budget.consume("lookup"):
+        return None, _handoff(tools, "Order lookup budget exceeded for this request.", budget=budget)
+    order = tools.lookup_order(order_id.strip().upper())
+    if not isinstance(order, dict) or "error" in order or not order.get("order_id"):
+        return None, _handoff(
+            tools,
+            "Requested order was not found.",
+            reply=f"Sorry, I couldn't find that order ID in our system, so I can't process this request under our rules. {_HANDOFF_SUFFIX}",
+            budget=budget,
+        )
+
+    owner_email = str(order.get("customer_email") or "").strip().lower()
+    signed_in_email = str(tools.customer or "").strip().lower()
+    if not owner_email or owner_email != signed_in_email:
+        return None, _handoff(
+            tools,
+            "Order ownership verification failed for the signed-in customer.",
+            reply=f"Sorry, I can't share details or process requests for an order that doesn't belong to your signed-in account under our privacy rules. {_HANDOFF_SUFFIX}",
+            budget=budget,
+        )
+    return order, None
 
 
 def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], bool]) -> dict:
@@ -1130,60 +1191,20 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
     all_user_text = "\n".join(user_messages)
 
     # 1. Priority escalation: injection, anger/abuse, explicit human request.
-    det_injection = _matches_any(all_user_text, _INJECTION_PATTERNS)
-    if det_injection or (llm_data and llm_data["suspicious_injection"]):
+    if _matches_any(all_user_text, _INJECTION_PATTERNS) or (llm_data and llm_data["suspicious_injection"]):
         return _handoff(
             tools,
             "Suspicious instruction-override or prompt-injection attempt in customer message.",
-            reply=(
-                "Sorry, I can't fulfill that request as it goes against our support rules. "
-                "I have passed your message to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
+            reply=f"Sorry, I can't fulfill that request as it goes against our support rules. {_HANDOFF_SUFFIX}",
             budget=budget,
         )
-
-    det_angry = _matches_any(all_user_text, _ANGRY_PATTERNS)
-    if det_angry or (llm_data and llm_data["intent"] == "angry"):
+    if _matches_any(all_user_text, _ANGRY_PATTERNS) or (llm_data and llm_data["intent"] == "angry"):
         return _handoff(tools, "Customer appears angry or abusive.", budget=budget)
-
-    det_human = _matches_any(all_user_text, _HUMAN_PATTERNS)
-    if det_human or (llm_data and llm_data["intent"] == "human"):
+    if _matches_any(all_user_text, _HUMAN_PATTERNS) or (llm_data and llm_data["intent"] == "human"):
         return _handoff(tools, "Customer requested to speak with a human agent.", budget=budget)
 
-    # 2. Resolve intent (combine LLM extraction with deterministic fallback).
-    det_intent = _detect_deterministic_intent(user_messages)
-    if det_intent == "greeting":
-        intent = "greeting"
-    elif det_intent == "policy":
-        intent = "policy"
-    elif llm_data is None:
-        intent = det_intent
-    else:
-        llm_intent = llm_data["intent"]
-        if llm_intent == "greeting" and not _is_pure_greeting(user_messages[-1]):
-            intent = det_intent
-        elif (
-            det_intent == "refund"
-            and _matches_any(user_messages[-1], _REFUND_PATTERNS)
-            and not _matches_any(user_messages[-1], _TRACK_PATTERNS)
-        ):
-            intent = "refund"
-        elif (
-            det_intent == "track"
-            and _matches_any(user_messages[-1], _TRACK_PATTERNS)
-            and not _matches_any(user_messages[-1], _REFUND_PATTERNS)
-            and not _matches_any(user_messages[-1], _UNSUPPORTED_PATTERNS)
-        ):
-            intent = "track"
-        elif llm_intent == "unclear" and det_intent in ("policy", "track", "order_info", "refund", "unsupported", "greeting"):
-            intent = det_intent
-        elif llm_intent == "unsupported" and det_intent in ("policy", "track", "order_info", "refund") and not _matches_any(user_messages[-1], _UNSUPPORTED_PATTERNS):
-            intent = det_intent
-        elif det_intent == "unsupported" and not _matches_any(user_messages[-1], _REFUND_PATTERNS) and not _matches_any(user_messages[-1], _TRACK_PATTERNS) and not _matches_any(user_messages[-1], _ORDER_INFO_PATTERNS):
-            intent = "unsupported"
-        else:
-            intent = llm_intent
-
+    # 2. Resolve intent and handle non-order intents.
+    intent = _resolve_intent(user_messages, llm_data)
     if intent == "greeting":
         if _THANKS_RE.match(user_messages[-1]):
             return {"reply": "You're welcome! Let me know if there is anything else I can help you with."}
@@ -1194,29 +1215,18 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
                 "or check refund eligibility if you share your order ID (for example, BL-12345)."
             )
         }
-
     if intent == "policy":
         return {"reply": _format_policy_reply(tools.policy)}
-
-    if intent == "unsupported":
-        return _handoff(
-            tools,
-            f"Customer request requires human assistance (intent: {intent}).",
-            reply=(
-                "Sorry, I can't help with that request automatically as it is not supported under our automated support rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
-            budget=budget,
+    if intent in ("unsupported", "unclear"):
+        prefix = (
+            "Sorry, I can't help with that request automatically as it is not supported under our automated support rules."
+            if intent == "unsupported"
+            else "Sorry, I can't understand or handle this request automatically under our support rules."
         )
-
-    if intent == "unclear":
         return _handoff(
             tools,
             f"Customer request requires human assistance (intent: {intent}).",
-            reply=(
-                "Sorry, I can't understand or handle this request automatically under our support rules. "
-                "I have passed your message to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
+            reply=f"{prefix} {_HANDOFF_SUFFIX}",
             budget=budget,
         )
 
@@ -1227,20 +1237,15 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
         return _handoff(
             tools,
             "Multiple conflicting order IDs provided by customer.",
-            reply=(
-                "Sorry, I can't proceed automatically because multiple different order IDs were mentioned, which is unclear under our rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
+            reply=f"Sorry, I can't proceed automatically because multiple different order IDs were mentioned, which is unclear under our rules. {_HANDOFF_SUFFIX}",
             budget=budget,
         )
-
     if not order_id:
-        if intent == "track":
-            action = "check the delivery status of your order"
-        elif intent == "order_info":
-            action = "look up your order details"
-        else:
-            action = "review your refund request"
+        action_map = {
+            "track": "check the delivery status of your order",
+            "order_info": "look up your order details",
+        }
+        action = action_map.get(intent, "review your refund request")
         return {
             "reply": (
                 f"I would be happy to {action}. "
@@ -1249,32 +1254,9 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
         }
 
     # 4. Lookup order and enforce strict ownership check (never leak other customer's order details).
-    if not budget.consume("lookup"):
-        return _handoff(tools, "Order lookup budget exceeded for this request.", budget=budget)
-    order = tools.lookup_order(order_id.strip().upper())
-    if not isinstance(order, dict) or "error" in order or not order.get("order_id"):
-        return _handoff(
-            tools,
-            "Requested order was not found.",
-            reply=(
-                "Sorry, I couldn't find that order ID in our system, so I can't process this request under our rules. "
-                "I have passed your request to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
-            budget=budget,
-        )
-
-    owner_email = str(order.get("customer_email") or "").strip().lower()
-    signed_in_email = str(tools.customer or "").strip().lower()
-    if not owner_email or owner_email != signed_in_email:
-        return _handoff(
-            tools,
-            "Order ownership verification failed for the signed-in customer.",
-            reply=(
-                "Sorry, I can't share details or process requests for an order that doesn't belong to your signed-in account under our privacy rules. "
-                "I have passed this to a human support specialist, and someone from our team will follow up with you shortly."
-            ),
-            budget=budget,
-        )
+    order, error_reply = _lookup_verified_order(order_id, tools, budget)
+    if error_reply is not None or order is None:
+        return error_reply or _handoff(tools, "Order verification failed.", budget=budget)
 
     canonical_id = str(order["order_id"])
 
