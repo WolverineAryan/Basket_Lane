@@ -129,8 +129,12 @@ _UNSUPPORTED_PATTERNS = (
 )
 
 _REFUND_PATTERNS = (
-    re.compile(r"\b(?:refund|reimburse|reimbursement|money\s+back|cash\s+back)\b", re.IGNORECASE),
-    re.compile(r"\breturn\s+(?:my|the)\s+(?:money|amount|payment|paisa|paise)\b", re.IGNORECASE),
+    re.compile(r"\b(?:refund|reimburse|reimbursement|money\s+back|cash\s+back|pay\s+(?:me\s+)?back)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:return|give\s+back|send\s+back|want\s+back)\s+(?:my|the)\s+(?:money|amount|payment|cash|paisa|paise)\b|"
+        r"\b(?:give|send|want|get)\s+(?:my|the)\s+(?:money|amount|payment|cash|paisa|paise)\s+back\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\b(?:paise|paisa|amount|rupees?|rs)\s+(?:wapas|vaapas|vapas|return|back)\b", re.IGNORECASE),
     re.compile(r"\bwapas\s+(?:chahiye|karo|kardo|kar\s+do|de\s+do|dedo|milega)\b", re.IGNORECASE),
 )
@@ -158,12 +162,12 @@ _TRACK_PATTERNS = (
 
 _ORDER_INFO_PATTERNS = (
     re.compile(
-        r"\b(?:what\s+items|which\s+items|items?\s+(?:are\s+)?in|what\s+did\s+i\s+order|what\s+i\s+ordered|"
-        r"items?\s+ordered|order\s+details|order\s+summary|details\s+(?:of|for)|"
+        r"\b(?:what\s+items|which\s+items|items?\s+(?:are\s+)?in|what\s+did\s+i\s+(?:order|buy|purchase|get)|"
+        r"what\s+i\s+(?:ordered|bought|purchased)|items?\s+ordered|order\s+details|order\s+summary|details\s+(?:of|for)|"
         r"how\s+much\s+did\s+i\s+pay|amount\s+paid|total\s+paid|total\s+bill|bill\s+amount|"
         r"order\s+total|order\s+value|invoice\s+amount|price\s+of|"
-        r"when\s+did\s+i\s+(?:place|order)|order\s+date|placed\s+(?:on|date)|"
-        r"kya\s+items|kitna\s+pay\s+kiya|kab\s+order\s+kiya)\b",
+        r"when\s+did\s+i\s+(?:place|order)|when\s+was\s+(?:it|this|(?:the|my)\s+order)?\s*(?:ordered|placed)|"
+        r"order\s+date|placed\s+(?:on|date)|kya\s+items|kitna\s+pay\s+kiya|kab\s+order\s+kiya)\b",
         re.IGNORECASE,
     ),
 )
