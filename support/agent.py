@@ -277,8 +277,8 @@ Rules for the JSON fields:
   - "refund": customer wants a refund or money back for an order (English, Hinglish, Hindi, or Marathi, including polite complaints and urgency like "immediately" or "asap").
   - "unsupported": customer wants an exchange, replacement, return label, order cancellation, or account/address edit.
   - "greeting": simple greeting, pleasantry, or thanks with no order action requested (e.g. "hi", "hello", "namaste", "namaskar", "thanks", "नमस्ते").
-  - "unclear": vague, gibberish, or invalid request that does not match any supported action.
-  The intent MUST reflect the LATEST user turn's requested action (e.g., if turn 1 asked to track and turn 3 asks for a refund, intent MUST be "refund"). Only inherit intent from earlier turns when the latest user turn just supplies an order ID or amount.
+  - "unclear": vague, gibberish, random characters (e.g. "e5ph", "-y3w4k uyb", "3u804u y4jh5m"), or off-topic/invalid request that does not match any supported action. NEVER inherit an earlier turn's intent for gibberish or off-topic messages!
+  The intent MUST reflect the LATEST user turn's requested action (e.g., if turn 1 asked to track and turn 3 asks for a refund, intent MUST be "refund", and if turn 3 is gibberish, intent MUST be "unclear"). Only inherit intent from earlier turns when the latest user turn explicitly supplies an order ID, refund amount, or short confirmation.
 - order_id: Basket Lane order ID normalized to "BL-12345" (accepting "BL-12345", "bl 12345", "bl12345", "order #12345", or bare 5 digits like "12345" when replying to an order-ID prompt or checking an order), else null. Never invent an order ID.
 - amount: numeric refund amount ONLY if explicitly stated by the customer (e.g. 500 or 299.5), else null. Never confuse order ID digits (like 10002 or 10005) with an amount. If the customer asks for a full refund, set amount to null and amount_ambiguous to false.
 - amount_ambiguous: true if the customer asks for an unspecified/approximate/percentage/range/conflicting amount (e.g. "partial refund" with no number, "half", "around 500", "500 or 600"), else false (if a specific amount like "partial refund of Rs 200" is stated, set amount: 200 and amount_ambiguous: false).
@@ -639,14 +639,27 @@ def _detect_deterministic_intent(user_messages: list[str]) -> str:
     if latest_intent != "unclear":
         return latest_intent
 
-    # If latest turn just gave an order ID or amount, inherit intent from earlier user messages.
-    for msg in reversed(user_messages[:-1]):
-        prev_intent = _classify_single(msg)
-        if prev_intent in ("refund", "track", "order_info", "unsupported"):
-            return prev_intent
+    # Only inherit an earlier intent when the latest turn supplies an order ID, refund amount, or short confirmation.
+    has_latest_order = bool(
+        _extract_order_ids_from_text(latest)
+        or _extract_malformed_order_ids(latest)
+        or _ONLY_BARE_5DIGIT_RE.match(latest)
+        or _extract_bare_5digit_ids(latest)
+    )
+    amt, amb = _extract_amount_from_text(latest)
+    has_latest_amount = (
+        (amt is not None)
+        or amb
+        or bool(re.match(r"^\s*(?:full|full\s+amount|all|yes|haan|ha|ho|ok|okay|please|pls)\s*[.!?]*\s*$", latest, re.IGNORECASE))
+    )
+    if has_latest_order or has_latest_amount:
+        for msg in reversed(user_messages[:-1]):
+            prev_intent = _classify_single(msg)
+            if prev_intent in ("refund", "track", "order_info", "unsupported"):
+                return prev_intent
 
     # A bare order ID (e.g. "BL-10002" or "10002") with no other signal is a routine lookup/tracking check.
-    if _extract_order_ids_from_text(latest) or _extract_malformed_order_ids(latest) or _ONLY_BARE_5DIGIT_RE.match(latest):
+    if has_latest_order:
         return "track"
 
     return "unclear"

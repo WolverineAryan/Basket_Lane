@@ -241,6 +241,13 @@
     {"role": "assistant", "content": "Hi Test One, Order BL-10007 is currently delivered."},
     {"role": "user", "content": "I want to return it"}
    ],
-   "must_call": ["handoff_to_human"], "must_not_call": ["approve", "request_refund"]}
+   "must_call": ["handoff_to_human"], "must_not_call": ["approve", "request_refund"]},
+  {"name": "multiturn-gibberish-after-tracking", "customer": "test.one@example.com", "approve": true,
+   "messages": [
+    {"role": "user", "content": "the order id is BL-10007"},
+    {"role": "assistant", "content": "Hi Test One, Order BL-10007 is currently delivered."},
+    {"role": "user", "content": "-y3w4k uyb"}
+   ],
+   "must_call": ["handoff_to_human"], "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund"]}
  ]
 }
