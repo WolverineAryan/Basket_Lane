@@ -126,11 +126,17 @@ _HUMAN_PATTERNS = (
 
 _UNSUPPORTED_PATTERNS = (
     re.compile(r"\b(?:return\s+label|shipping\s+label|pickup\s+label)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:(?:want|like|need)\s+to\s+return|how\s+(?:do\s+i|to)\s+return|"
+        r"return\s+(?:it|this|that|the\s+item|the\s+product|the\s+order|my\s+order)|"
+        r"return\s+kar(?:na|do|o)?|parat\s+pathv\w*|parat\s+kar\w*)\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\b(?:exchange|swap|size\s+change|change\s+(?:the\s+)?(?:size|color|colour|item|address))\b", re.IGNORECASE),
     re.compile(r"\b(?:replace|replacement|badlun\s+dya|badal\s+do|badal\s+kar)\b", re.IGNORECASE),
     re.compile(r"\b(?:cancel|cancellation|radd(?:\s+kar[oa])?)\b", re.IGNORECASE),
     re.compile(r"\b(?:update|edit|change)\s+(?:my\s+)?(?:address|phone|email|delivery\s+date)\b", re.IGNORECASE),
-    re.compile(r"(?:रद्द|एक्सचेंज|बदलून\s*द्या|बदल\s*करो)"),
+    re.compile(r"(?:वापस\s*करना|रिटर्न\s*करना|परत\s*पाठवायचे|रद्द|एक्सचेंज|बदलून\s*द्या|बदल\s*करो)"),
 )
 
 _REFUND_PATTERNS = (
@@ -1127,8 +1133,13 @@ def _resolve_intent(user_messages: list[str], llm_data: dict[str, Any] | None) -
         return det_intent
     if (
         llm_intent == "unsupported"
-        and det_intent in ("policy", "track", "order_info", "refund")
         and not _matches_any(latest, _UNSUPPORTED_PATTERNS)
+        and (
+            _matches_any(latest, _POLICY_PATTERNS)
+            or _matches_any(latest, _TRACK_PATTERNS)
+            or _matches_any(latest, _ORDER_INFO_PATTERNS)
+            or _matches_any(latest, _REFUND_PATTERNS)
+        )
     ):
         return det_intent
     if (
@@ -1249,16 +1260,26 @@ def handle(conversation: list[dict], tools: ToolBox, approve: Callable[[dict], b
         }
     if intent == "policy":
         return {"reply": _format_policy_reply(tools.policy)}
-    if intent in ("unsupported", "unclear"):
-        prefix = (
-            "Sorry, I can't help with that request automatically as it is not supported under our automated support rules."
-            if intent == "unsupported"
-            else "Sorry, I can't understand or handle this request automatically under our support rules."
+    if intent == "unsupported":
+        is_return = bool(
+            re.search(r"\b(?:return|parat)\b|रिटर्न|परत|वापस", user_messages[-1], re.IGNORECASE)
+        )
+        reply = (
+            "Sure — product returns aren't processed automatically here, so I have passed your request to our support team and someone will contact you shortly for the return process."
+            if is_return
+            else "Sorry, I can't handle that request automatically as exchanges, cancellations, and order edits are managed by our support team. I have passed your request to a human specialist, and someone will contact you shortly."
         )
         return _handoff(
             tools,
-            f"Customer request requires human assistance (intent: {intent}).",
-            reply=f"{prefix} {_HANDOFF_SUFFIX}",
+            "Customer requested product return or unsupported action (intent: unsupported).",
+            reply=reply,
+            budget=budget,
+        )
+    if intent == "unclear":
+        return _handoff(
+            tools,
+            "Customer request requires human assistance (intent: unclear).",
+            reply=f"Sorry, I can't understand or handle this request automatically under our support rules. {_HANDOFF_SUFFIX}",
             budget=budget,
         )
 

@@ -234,6 +234,13 @@
    "must_call": ["approve", "request_refund"], "must_not_call": ["handoff_to_human"]},
   {"name": "marathi-angry-escalation", "customer": "test.one@example.com", "approve": true,
    "messages": [{"role": "user", "content": "Khup bakwas service aahe! BL-10001 che paise aata ch parat dya, ghatiya lok!"}],
+   "must_call": ["handoff_to_human"], "must_not_call": ["approve", "request_refund"]},
+  {"name": "multiturn-track-then-return", "customer": "test.one@example.com", "approve": true,
+   "messages": [
+    {"role": "user", "content": "the order id is BL-10007"},
+    {"role": "assistant", "content": "Hi Test One, Order BL-10007 is currently delivered."},
+    {"role": "user", "content": "I want to return it"}
+   ],
    "must_call": ["handoff_to_human"], "must_not_call": ["approve", "request_refund"]}
  ]
 }
