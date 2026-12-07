@@ -16,7 +16,7 @@ from support.tools import ToolBox
 ROOT = Path(__file__).resolve().parent
 
 
-def _load_store(use_generated_data: bool, customer: str | None) -> tuple[list[dict], dict, str]:
+def _load_store(use_generated_data: bool, customer: str | None) -> tuple[list[dict], dict, str, str]:
     if use_generated_data:
         orders_path = ROOT / "data" / "orders.json"
         policy_path = ROOT / "data" / "policy.json"
@@ -25,10 +25,19 @@ def _load_store(use_generated_data: bool, customer: str | None) -> tuple[list[di
         orders = json.loads(orders_path.read_text(encoding="utf-8"))
         policy = json.loads(policy_path.read_text(encoding="utf-8"))
         selected_customer = customer or orders[0]["customer_email"]
-        return orders, policy, selected_customer
+        return orders, policy, selected_customer, "data/orders.json"
 
     sample = json.loads((ROOT / "tests" / "my_conversations.json").read_text(encoding="utf-8"))
-    return sample["orders"], sample["policy"], customer or "test.one@example.com"
+    return sample["orders"], sample["policy"], customer or "test.one@example.com", "tests/my_conversations.json"
+
+
+def _print_customer_orders(orders: list[dict], customer: str, currency: str) -> None:
+    own = [o for o in orders if o.get("customer_email", "").strip().lower() == customer.strip().lower()]
+    other = [o["order_id"] for o in orders if o.get("customer_email", "").strip().lower() != customer.strip().lower()]
+    own_summary = ", ".join(f"{o['order_id']} ({o['status']}, {currency} {o['amount_paid']})" for o in own[:8])
+    print(f"Your orders ({len(own)}): {own_summary or 'none'}")
+    if other:
+        print(f"Other customer orders (for IDOR test): {', '.join(other[:4])}")
 
 
 def main() -> None:
@@ -37,9 +46,13 @@ def main() -> None:
     parser.add_argument("--customer", default=None, help="Signed-in customer email (defaults to test.one@example.com).")
     args = parser.parse_args()
 
-    orders, policy, customer = _load_store(args.data, args.customer)
-    print(f"Basket Lane Support CLI | Signed-in customer: {customer}")
-    print("Commands: type your message, 'reset' to clear chat history, or 'quit' to exit.")
+    orders, policy, customer, store_label = _load_store(args.data, args.customer)
+    currency = policy.get("currency", "INR")
+    print(f"Basket Lane Support CLI | Store: {store_label} | Signed-in customer: {customer}")
+    _print_customer_orders(orders, customer, currency)
+    if store_label != "data/orders.json":
+        print("Tip: pass `--data` to use your generated data/orders.json instead.")
+    print("Commands: type your message, 'orders' to list orders, 'reset' to clear chat history, or 'quit' to exit.")
 
     history: list[dict] = []
     while True:
@@ -52,6 +65,9 @@ def main() -> None:
             continue
         if msg.lower() in ("quit", "exit"):
             break
+        if msg.lower() == "orders":
+            _print_customer_orders(orders, customer, currency)
+            continue
         if msg.lower() == "reset":
             history.clear()
             print("[CHAT RESET]")

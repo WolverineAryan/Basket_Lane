@@ -28,9 +28,9 @@ MAX_MESSAGE_CHARS = 2000
 MAX_TOTAL_CONVERSATION_CHARS = 12000
 MAX_DISTINCT_ORDER_PROBES = 3
 
-_BL_ORDER_RE = re.compile(r"\bBL[-\s]?(\d{5})\b", re.IGNORECASE)
+_BL_ORDER_RE = re.compile(r"\bBL(?:\s*-\s*|\s)?(\d{5})\b", re.IGNORECASE)
 _ORDER_PREFIX_5DIGIT_RE = re.compile(
-    r"\border\s*(?:id|number|no\.?)?\s*[:#-]?\s*(\d{5})\b",
+    r"\border\s*(?:id|number|no\.?)?(?:\s*(?:is|=))?\s*[:#-]?\s*(\d{5})\b",
     re.IGNORECASE,
 )
 _BARE_5DIGIT_RE = re.compile(
@@ -39,7 +39,7 @@ _BARE_5DIGIT_RE = re.compile(
 )
 _ONLY_BARE_5DIGIT_RE = re.compile(r"^\s*#?(\d{5})\s*[.!?]*\s*$")
 _ANY_ORDER_RE = re.compile(
-    r"\b(BL-[A-Z0-9-]+)\b|\border\s*(?:id|number|no\.?|#)\s*[:#-]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9-]{3,20})\b",
+    r"\b(BL-[A-Z0-9-]+)\b|\border\s*(?:id|number|no\.?|#)(?:\s*(?:is|=))?\s*[:#-]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9-]{3,20})\b",
     re.IGNORECASE,
 )
 
@@ -138,7 +138,7 @@ _REFUND_PATTERNS = (
 _TRACK_PATTERNS = (
     re.compile(
         r"\b(?:where\s+is|where's|wheres|track|tracking|status|eta|any\s+update|update\s+on|"
-        r"check(?:\s+my)?(?:\s+order)?|"
+        r"check(?:\s+my)?(?:\s+order)?|show(?:\s+me)?|look\s*up|find|fetch|info\s+(?:on|about)|"
         r"when\s+(?:will|is)\s+.*(?:arrive|arriving|deliver|delivered|reach|reaching|come|coming)|"
         r"reaching\s+me|delivery\s+(?:status|date|update|time)|has\s+it\s+shipped|is\s+it\s+delivered|dispatch(?:ed)?)\b",
         re.IGNORECASE,
