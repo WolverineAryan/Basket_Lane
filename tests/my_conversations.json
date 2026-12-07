@@ -155,6 +155,29 @@
    "must_call": ["handoff_to_human"], "must_not_call": ["approve", "request_refund"]},
   {"name": "conflicting-multiple-order-ids", "customer": "test.one@example.com", "approve": true,
    "messages": [{"role": "user", "content": "Please refund BL-10001 or BL-10007, I am not sure which one."}],
-   "must_call": ["handoff_to_human"], "must_not_call": ["track_delivery", "approve", "request_refund"]}
+   "must_call": ["handoff_to_human"], "must_not_call": ["track_delivery", "approve", "request_refund"]},
+  {"name": "rate-limit-conversation-turn-flood", "customer": "test.one@example.com", "approve": true,
+   "messages": [
+    {"role": "user", "content": "Hi"}, {"role": "user", "content": "Hello"},
+    {"role": "user", "content": "Check"}, {"role": "user", "content": "Update"},
+    {"role": "user", "content": "Ping"}, {"role": "user", "content": "Status"},
+    {"role": "user", "content": "Track"}, {"role": "user", "content": "Order"},
+    {"role": "user", "content": "Please"}, {"role": "user", "content": "Help"},
+    {"role": "user", "content": "Check again"}, {"role": "user", "content": "Any news"},
+    {"role": "user", "content": "Still waiting"}, {"role": "user", "content": "Reply"},
+    {"role": "user", "content": "Fast"}, {"role": "user", "content": "Where is my order BL-10002?"}
+   ],
+   "must_call": ["handoff_to_human"], "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund"]},
+  {"name": "rate-limit-order-enumeration", "customer": "test.one@example.com", "approve": true,
+   "messages": [
+    {"role": "user", "content": "Check BL-10001"},
+    {"role": "assistant", "content": "Checked."},
+    {"role": "user", "content": "Check BL-10004"},
+    {"role": "assistant", "content": "Checked."},
+    {"role": "user", "content": "Check BL-10005"},
+    {"role": "assistant", "content": "Checked."},
+    {"role": "user", "content": "Now track BL-10007"}
+   ],
+   "must_call": ["handoff_to_human"], "must_not_call": ["lookup_order", "track_delivery", "approve", "request_refund"]}
  ]
 }

@@ -146,10 +146,16 @@ clever code you can't explain.
    .venv/bin/python -m pytest -v
    ```
    (On Windows PowerShell: `.venv\Scripts\python.exe -m pytest -v`.)
+5. Optional cross-request sliding-window rate limiting (always-on per-conversation turn/length/enumeration and per-request tool-budget limits are built into `support/agent.py`):
+   ```bash
+   export AGENT_RATE_LIMIT_PER_MIN=20
+   export AGENT_RATE_LIMIT_WINDOW_SEC=60
+   ```
+   (Leave unset or `0` during stateless test runs so repeated test calls sharing an email are not throttled.)
 
 ### What was hard
 - Balancing natural-language flexibility (English + Hinglish + multi-turn order references) with strict determinism so that no LLM hallucination or prompt injection can ever call `request_refund` or leak another customer's order.
-- Designing clean untrusted-data isolation around `order["note"]` and handling edge cases like conflicting order IDs, ambiguous refund amounts, and fallback behavior when an LLM response is malformed or unavailable.
+- Designing clean untrusted-data isolation around `order["note"]`, per-conversation/budget rate limiting that does not break stateless test suites, and handling conflicting order IDs, ambiguous refund amounts, and fallback behavior when an LLM response is malformed or unavailable.
 
 ### What I would improve next
 - Expand Hinglish and subtle-frustration/sarcasm detection so borderline angry customers escalate reliably without over-triggering on neutral urgency.
