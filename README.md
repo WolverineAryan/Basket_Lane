@@ -153,29 +153,9 @@ clever code you can't explain.
    ```
 6. **Run interactive User + Admin chat (multi-turn live test):**
    ```powershell
-   $chat = @"
-   import json
-   from support.agent import handle
-   from support.tools import ToolBox
-   s = json.load(open('tests/my_conversations.json', encoding='utf-8'))
-   history = []
-   while True:
-       msg = input('\n[USER] > ').strip()
-       if not msg: continue
-       if msg.lower() == 'quit': break
-       if msg.lower() == 'reset':
-           history.clear()
-           print('[CHAT RESET]')
-           continue
-       history.append({'role': 'user', 'content': msg})
-       t = ToolBox(s['orders'], s['policy'], 'test.one@example.com')
-       res = handle(history, t, lambda r: (print('[ADMIN REQUEST]', r), t.approver(input('[ADMIN] Approve? (y/n): ').strip().lower() == 'y')(r))[1])
-       history.append({'role': 'assistant', 'content': res['reply']})
-       print('[AGENT] >', res['reply'])
-       print('[TOOLS] >', [(c['tool'], c['args']) for c in t.calls])
-   "@
-   .\.venv\Scripts\python.exe -c $chat
+   python chat.py
    ```
+   *(Uses `tests/my_conversations.json` for `test.one@example.com`; pass `--data` to use your generated `data/orders.json`.)*
    Try these inputs at `[USER] >` (type `reset` to clear history between tests, `quit` to exit):
    - Multi-turn tracking with bare digits: `Where is my order?` → then `10002`
    - Space-formatted order ID: `Where is my order BL 10002?`
