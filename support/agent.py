@@ -215,9 +215,8 @@ _ONLY_NUMBER_RE = re.compile(r"^\s*(?:rs\.?|inr|₹|\$)?\s*(-?\d{1,3}(?:,\d{3})*
 _OR_RANGE_NUM_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:or|to|-)\s*\d+(?:\.\d+)?\b", re.IGNORECASE)
 
 _GREETING_RE = re.compile(
-    r"^\s*(?:hi+|hello+|hey+|helo+|hlo|namaste|good\s+(?:morning|afternoon|evening)|"
-    r"how\s+are\s+you|what'?s\s+up|sup|greetings)(?:\s+(?:there|team|support|basket\s+lane|bro|sir|ma'?am|friend))*"
-    r"(?:[\s,!?.]*(?:how\s+are\s+you|can\s+you\s+help(?:\s+me)?|need\s+help))?[\s!?.]*$",
+    r"^\s*(?:hi+|hello+|hey+|helo+|hlo|namaste|hola|good\s+(?:morning|afternoon|evening)|"
+    r"how\s+are\s+you|what'?s\s+up|sup|greetings)(?:[\s,]+[A-Za-z'’-]+){0,6}[\s!?.]*$",
     re.IGNORECASE,
 )
 _THANKS_RE = re.compile(
@@ -540,6 +539,8 @@ def _resolve_refund_reason(user_messages: list[str], llm_reason: str) -> str:
 
 
 def _is_pure_greeting(msg: str) -> bool:
+    if re.search(r"\d", msg):
+        return False
     if _extract_order_ids_from_text(msg) or _extract_malformed_order_ids(msg) or _ONLY_BARE_5DIGIT_RE.match(msg):
         return False
     if (
